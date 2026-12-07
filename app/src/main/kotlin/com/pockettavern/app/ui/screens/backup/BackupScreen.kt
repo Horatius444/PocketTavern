@@ -31,6 +31,12 @@ fun BackupScreen(
         uri?.let { viewModel.exportBackup(it) }
     }
 
+    val ggufExportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/octet-stream")
+    ) { uri ->
+        uri?.let { viewModel.exportPocketTavernGguf(it) }
+    }
+
     val importLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri ->
@@ -130,6 +136,33 @@ fun BackupScreen(
                             Spacer(modifier = Modifier.width(8.dp))
                         }
                         Text(if (uiState.isImporting) "Restoring..." else "Restore from ZIP")
+                    }
+                }
+            }
+
+
+            // Export the app-downloaded GGUF model to shared storage
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text("Export downloaded AI model", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Copy the PocketTavern 360M Q4_K_M GGUF model out of app storage.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedButton(
+                        onClick = { ggufExportLauncher.launch("PocketTarven-360M-Q4_K_M.gguf") },
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !uiState.isExporting && !uiState.isImporting
+                    ) {
+                        if (uiState.isExporting) {
+                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                            Spacer(modifier = Modifier.width(8.dp))
+                        }
+                        Text(if (uiState.isExporting) "Exporting..." else "Export 360M GGUF")
                     }
                 }
             }
