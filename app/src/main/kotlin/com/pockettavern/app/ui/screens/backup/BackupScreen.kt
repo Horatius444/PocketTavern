@@ -11,6 +11,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Upload
+import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -33,10 +35,10 @@ fun BackupScreen(
         uri?.let { viewModel.exportBackup(it) }
     }
 
-    val ggufExportLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("application/octet-stream")
+    val ggufFolderLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree()
     ) { uri ->
-        uri?.let { viewModel.exportPocketTavernGguf(it) }
+        uri?.let { viewModel.exportSelectedGgufModels(it) }
     }
 
     val importLauncher = rememberLauncherForActivityResult(
@@ -144,28 +146,74 @@ fun BackupScreen(
             }
 
 
-            // Export the app-downloaded GGUF model to shared storage
+            // Export any app-downloaded GGUF model to a user-selected folder
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Text("Export downloaded AI model", style = MaterialTheme.typography.titleMedium)
+                    Text("Export downloaded AI models", style = MaterialTheme.typography.titleMedium)
                     Text(
-                        "Copy the PocketTavern 360M Q4_K_M GGUF model out of app storage.",
+                        "Select one or more downloaded GGUF files. The original filenames are preserved.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    if (uiState.ggufModels.isEmpty()) {
+                        Text(
+                            "No downloaded GGUF models found.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            TextButton(onClick = { viewModel.selectAllGgufModels() }) { Text("Select all") }
+                            TextButton(onClick = { viewModel.clearGgufSelection() }) { Text("Clear") }
+                            Text(
+                                "${uiState.selectedGgufModelIds.size} of ${uiState.ggufModels.size} selected",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                        uiState.ggufModels.forEach { model ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Checkbox(
+                                    checked = model.id in uiState.selectedGgufModelIds,
+                                    onCheckedChange = { checked ->
+                                        viewModel.setGgufModelSelected(model.id, checked)
+                                    },
+                                    enabled = !uiState.isExporting && !uiState.isImporting
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(model.fileName, style = MaterialTheme.typography.bodyMedium)
+                                    Text(
+                                        String.format(java.util.Locale.US, "%.1f MB", model.sizeBytes / (1024.0 * 1024.0)),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
                     OutlinedButton(
-                        onClick = { ggufExportLauncher.launch("PocketTarven-360M-Q4_K_M.gguf") },
+                        onClick = { ggufFolderLauncher.launch(null) },
                         modifier = Modifier.fillMaxWidth(),
-                        enabled = !uiState.isExporting && !uiState.isImporting
+                        enabled = uiState.selectedGgufModelIds.isNotEmpty() &&
+                            !uiState.isExporting && !uiState.isImporting
                     ) {
                         if (uiState.isExporting) {
                             CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                             Spacer(modifier = Modifier.width(8.dp))
+                        } else {
+                            Icon(Icons.Default.FolderOpen, contentDescription = null)
+                            Spacer(modifier = Modifier.width(8.dp))
                         }
-                        Text(if (uiState.isExporting) "Exporting..." else "Export 360M GGUF")
+                        Text(if (uiState.isExporting) "Exporting..." else "Choose folder and export")
                     }
                 }
             }
