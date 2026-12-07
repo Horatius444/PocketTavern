@@ -2,6 +2,7 @@ package com.pockettavern.app.ui.screens.backup
 
 import android.content.Context
 import android.net.Uri
+import com.pockettavern.app.data.local.inference.OnDeviceModelManager
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -29,7 +30,8 @@ data class BackupUiState(
 
 @HiltViewModel
 class BackupViewModel @Inject constructor(
-    @ApplicationContext private val context: Context
+    @ApplicationContext private val context: Context,
+    private val onDeviceModels: OnDeviceModelManager
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(BackupUiState())
@@ -96,6 +98,41 @@ class BackupViewModel @Inject constructor(
                 _uiState.update { it.copy(isImporting = false, message = "Backup restored. Restart the app to see changes.") }
             } catch (e: Exception) {
                 _uiState.update { it.copy(isImporting = false, error = "Import failed: ${e.message}") }
+            }
+        }
+    }
+
+
+    fun exportPocketTavernGguf(uri: Uri) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isExporting = true, message = null, error = null) }
+            try {
+                withContext(Dispatchers.IO) {
+                    val model = onDeviceModels.listModels(OnDeviceModelManager.GGUF_EXTS)
+                        .firstOrNull { candidate ->
+                            val id = candidate.id.lowercase()
+                            id.contains("360m") && id.contains("q4_k_m")
+                        } ?: throw IllegalStateException("PocketTavern 360M Q4_K_M GGUF was not found on this device.")
+
+                    val sourcePath = onDeviceModels.pathFor(
+                        model.id,
+                        OnDeviceModelManager.GGUF_EXTS
+                    ) ?: throw IllegalStateException("The downloaded GGUF file could not be located.")
+
+                    val source = File(sourcePath)
+                    val copied = context.contentResolver.openOutputStream(uri)?.use { output ->
+                        source.inputStream().use { input ->
+                            input.copyTo(output, 1024 * 1024)
+                        }
+                    } ?: throw IllegalStateException("Could not open the selected destination.")
+
+                    if (copied != source.length()) {
+                        throw IllegalStateException("Export incomplete: copied $copied of ${source.length()} bytes.")
+                    }
+                }
+                _uiState.update { it.copy(isExporting = false, message = "GGUF model exported successfully.") }
+            } catch (e: Exception) {
+                _uiState.update { it.copy(isExporting = false, error = "GGUF export failed: ${e.message}") }
             }
         }
     }
